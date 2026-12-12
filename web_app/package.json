@@ -1,19 +1,29 @@
 {
   "name": "najma-chat",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Chat window for the Najma Bank agent. Talks to the agent's POST /respond; changes nothing in the agent.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "lint": "eslint"
   },
   "dependencies": {
-    "next": "15.5.29",
+    "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  },
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=20.9.0"
   }
 }

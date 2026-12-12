@@ -1,0 +1,23 @@
+/* ─────────────────────────────────────────────────────────────
+   Motion
+
+   One thing moves: the line that shows a reply is on its way.
+   ───────────────────────────────────────────────────────────── */
+
+@keyframes thinking {
+  from {
+    transform: translate3d(-110%, 0, 0);
+  }
+  to {
+    transform: translate3d(230%, 0, 0);
+  }
+}
+
+/* Reduced motion: the line holds still. */
+@media (prefers-reduced-motion: reduce) {
+  .thinking i {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}

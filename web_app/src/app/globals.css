@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+/* One stylesheet per area of the page, in the order the page runs. */
+@import "../styles/base.css" layer(components);
+@import "../styles/header.css" layer(components);
+@import "../styles/chat.css" layer(components);
+@import "../styles/staff.css" layer(components);
+@import "../styles/motion.css" layer(components);
+
+/* ─────────────────────────────────────────────────────────────
+   Design tokens — the landing page's, unchanged
+
+   Ink for surfaces, emerald and mint for the brand, a little sand
+   for the star. One accent family on purpose: this is a bank's
+   front door, not a light show.
+   ───────────────────────────────────────────────────────────── */
+
+@theme inline {
+  /* The Arabic family comes first: it only covers Arabic letters, so Latin
+     passes through to Outfit (see app/fonts.ts for why the order matters). */
+  --font-sans:
+    var(--font-arabic), var(--font-outfit), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+}
+
+@theme {
+  /* Surfaces */
+  --color-ink-950: #04070c;
+  --color-ink-900: #070b12;
+  --color-ink-850: #0a1018;
+  --color-ink-800: #0e151f;
+  --color-ink-700: #16202c;
+
+  /* Text */
+  --color-fg: #f1f4f3;
+  --color-fg-muted: #a9b3b8;
+  --color-fg-subtle: #7d888e;
+
+  /* Brand */
+  --color-mint-100: #dcfbef;
+  --color-mint-200: #b3f3dc;
+  --color-mint-300: #86e8c5;
+  --color-mint-400: #52d7a8;
+  --color-emerald-500: #19a874;
+  --color-emerald-600: #0f8a60;
+  --color-emerald-700: #0b6b4b;
+  --color-emerald-900: #063a2b;
+  --color-emerald-950: #03211a;
+  --color-sand-300: #efd0a8;
+  --color-rose-300: #f2a6a2;
+
+  /* Motion */
+  --ease-in-out-sine: cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+:root {
+  color-scheme: dark;
+
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+
+  --header-h: 4rem;
+  --container: 76rem;
+  /* The conversation keeps to a reading measure inside the wider page. */
+  --column: 44rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Type, per script
+
+   Latin and Arabic want different settings: Arabic needs more
+   leading, more weight in headings, and no tracking at all
+   (tracking pulls joined letters apart). The values hang off the
+   `lang` attribute so a passage in the other language — an Arabic
+   message on the English page, say — sets itself correctly.
+   ───────────────────────────────────────────────────────────── */
+
+[lang="en"] {
+  --step-title: clamp(1.625rem, 1.4rem + 1vw, 2rem);
+  --step-lead: 1.0625rem;
+  --step-body: 1rem;
+  --step-small: 0.875rem;
+  --step-label: 0.8125rem;
+
+  --lead-title: 1.2;
+  --lead-body: 1.55;
+  --lead-message: 1.6;
+
+  --weight-heading: 500;
+  --weight-strong: 550;
+
+  --track-heading: -0.018em;
+}
+
+[lang="ar"] {
+  --step-title: clamp(1.625rem, 1.4rem + 1vw, 2rem);
+  --step-lead: 1.125rem;
+  --step-body: 1.0625rem;
+  --step-small: 0.9375rem;
+  --step-label: 0.875rem;
+
+  --lead-title: 1.5;
+  --lead-body: 1.85;
+  --lead-message: 1.85;
+
+  --weight-heading: 600;
+  --weight-strong: 600;
+
+  --track-heading: 0em;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Base
+   ───────────────────────────────────────────────────────────── */
+
+@layer base {
+  html {
+    background: var(--color-ink-950);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    overflow: clip;
+    background: var(--color-ink-950);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--step-body);
+    line-height: var(--lead-body);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-mint-300) 60%, transparent);
+    color: var(--color-emerald-950);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-mint-300);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}

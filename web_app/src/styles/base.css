@@ -1,0 +1,21 @@
+/* ─────────────────────────────────────────────────────────────
+   Primitives
+
+   Everything is written with logical properties (inline-start,
+   margin-inline, …) so the Arabic page mirrors without a second
+   stylesheet.
+   ───────────────────────────────────────────────────────────── */
+
+/* Named `wrap`, not `container`: Tailwind ships a utility of that name
+   that would override the width set here. */
+.wrap {
+  width: 100%;
+  max-width: calc(var(--container) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* The conversation and the field keep to a reading measure. */
+.wrap--column {
+  --container: var(--column);
+}

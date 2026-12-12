@@ -1,0 +1,417 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+import type { Dictionary, Locale } from "@/content/types";
+import { withBase } from "@/lib/paths";
+
+import { GlobeIcon, LockIcon, PersonIcon, SendIcon, StarMark } from "./icons";
+
+type Speaker = "customer" | "najma" | "staff" | "event";
+
+interface Message {
+  from: Speaker;
+  /** The words; for an event, its name (handed_over, joined, ended). */
+  content: string;
+  /** The team member, for their messages and for "joined". */
+  name?: string;
+  /** A customer message that went to the assistant (not to the team). */
+  toAssistant?: boolean;
+}
+
+/** Who the customer is talking to: the assistant, or the bank's team (waiting for someone, or with them). */
+type Mode = "assistant" | "waiting" | "team";
+
+/** How often the page asks whether the team has written, while the chat is with them. */
+const POLL_MS = 2500;
+
+const LETTER = /[A-Za-z؀-ۿ]/;
+const ARABIC_LETTER = /[؀-ۿ]/;
+
+/**
+ * The language a message is written in, taken from its first letter, so an
+ * Arabic message on the English page (or the reverse) still reads the right
+ * way and takes its own script's type settings. Null if it has no letters.
+ */
+function languageOf(text: string): Locale | null {
+  const first = text.match(LETTER)?.[0];
+  if (!first) return null;
+  return ARABIC_LETTER.test(first) ? "ar" : "en";
+}
+
+/**
+ * The language the conversation is in: the one the customer last wrote in,
+ * which is not always the page's. The thread is laid out in it, so an Arabic
+ * conversation runs right to left even on the English page.
+ */
+function conversationLanguage(messages: Message[], fallback: Locale): Locale {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].from !== "customer") continue;
+    const lang = languageOf(messages[i].content);
+    if (lang) return lang;
+  }
+  return fallback;
+}
+
+/** The turns the assistant has been part of, in the form it expects. */
+function assistantTurns(messages: Message[]) {
+  return messages
+    .filter((m) => (m.from === "customer" && m.toAssistant) || m.from === "najma")
+    .map((m) => ({ role: m.from === "customer" ? "user" : "assistant", content: m.content }));
+}
+
+function newConversationId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
+ * The conversation with Najma.
+ *
+ * Before the first message the page is a short welcome with the field under
+ * it; from then on it is the thread with the field at the foot. Najma's
+ * replies are named, plain text; only the customer's own words sit in a box.
+ *
+ * Najma's replies come from the Najma Bank agent (see app/api/chat). When she
+ * hands the chat to a person, the customer's messages go to the bank's team
+ * instead, and the team's replies appear here until they end the chat.
+ * Leaving the page ends the conversation on this side.
+ */
+export function Chat({ t }: { t: Dictionary }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const conversationRef = useRef<string | null>(null);
+  /** The newest entry of the team's chat this page has seen. */
+  const seenRef = useRef(0);
+  const pollingRef = useRef(false);
+
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<"assistant" | "team" | null>(null);
+  const [mode, setMode] = useState<Mode>("assistant");
+
+  const conversationId = () => (conversationRef.current ??= newConversationId());
+
+  /* Keep the newest message in view as the conversation grows. */
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  }, [messages.length, pending, failed]);
+
+  /** A message to the team, while they have the chat. */
+  const toTeam = async (history: Message[], text: string): Promise<void> => {
+    setMessages(history);
+    setFailed(null);
+    setPending(true);
+    try {
+      const response = await fetch(withBase(`/api/conversation/${conversationId()}`), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (response.status === 409) {
+        // The team ended the chat just now: this message goes to the assistant instead.
+        setMode("assistant");
+        const last = history[history.length - 1];
+        await toAssistant([...history.slice(0, -1), { ...last, toAssistant: true }]);
+        return;
+      }
+      if (!response.ok) throw new Error(`Team message failed (${response.status})`);
+    } catch {
+      setFailed("team");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  /** Ask the assistant to reply to a conversation that ends on the customer. */
+  const toAssistant = async (history: Message[]): Promise<void> => {
+    setMessages(history);
+    setFailed(null);
+    setPending(true);
+
+    try {
+      const response = await fetch(withBase("/api/chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation_id: conversationId(),
+          locale: t.locale,
+          messages: assistantTurns(history),
+        }),
+      });
+
+      if (response.status === 409) {
+        // The chat is with the team already: the message goes to them.
+        const { handover } = (await response.json()) as { handover?: { status: string } };
+        setMode(handover?.status === "active" ? "team" : "waiting");
+        const last = history[history.length - 1];
+        setPending(false);
+        await toTeam([...history.slice(0, -1), { ...last, toAssistant: false }], last.content);
+        return;
+      }
+      if (!response.ok) throw new Error(`Chat request failed (${response.status})`);
+
+      const { reply, handover } = (await response.json()) as {
+        reply: string;
+        handover: { status: string; last: number } | null;
+      };
+      const next: Message[] = [...history, { from: "najma", content: reply }];
+      if (handover) {
+        next.push({ from: "event", content: "handed_over" });
+        seenRef.current = handover.last;
+        setMode(handover.status === "active" ? "team" : "waiting");
+      }
+      setMessages(next);
+    } catch {
+      // The message stays in the thread, marked as unanswered.
+      setFailed("assistant");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  /* While the team has the chat, look for their replies. */
+  useEffect(() => {
+    if (mode === "assistant") return;
+
+    const poll = async () => {
+      if (pollingRef.current || !conversationRef.current) return;
+      pollingRef.current = true;
+      try {
+        const response = await fetch(
+          withBase(`/api/conversation/${conversationRef.current}?after=${seenRef.current}`),
+          { cache: "no-store" },
+        );
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          status: "waiting" | "active" | "ended" | "none";
+          entries: { id: number; from: Speaker; text: string; name?: string }[];
+          last: number;
+        };
+        const fresh: Message[] = [];
+        for (const entry of data.entries) {
+          if (entry.from === "staff") fresh.push({ from: "staff", content: entry.text, name: entry.name });
+          else if (entry.text === "joined" || entry.text === "ended")
+            fresh.push({ from: "event", content: entry.text, name: entry.name });
+        }
+        seenRef.current = Math.max(seenRef.current, data.last);
+        if (fresh.length) setMessages((current) => [...current, ...fresh]);
+        if (data.status === "active") setMode("team");
+        else if (data.status === "ended" || data.status === "none") setMode("assistant");
+      } catch {
+        // try again on the next tick
+      } finally {
+        pollingRef.current = false;
+      }
+    };
+
+    void poll();
+    const timer = setInterval(poll, POLL_MS);
+    return () => clearInterval(timer);
+  }, [mode]);
+
+  const send = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    // Pressing the send key takes focus with it; the field takes it back.
+    inputRef.current?.focus();
+
+    const text = draft.trim();
+    if (!text || pending) return;
+
+    setDraft("");
+    if (mode === "assistant") {
+      void toAssistant([...messages, { from: "customer", content: text, toAssistant: true }]);
+    } else {
+      void toTeam([...messages, { from: "customer", content: text, toAssistant: false }], text);
+    }
+  };
+
+  const retry = () => {
+    if (pending) return;
+    if (failed === "team") {
+      const last = [...messages].reverse().find((m) => m.from === "customer");
+      if (last) void toTeam(messages, last.content);
+    } else {
+      void toAssistant(messages);
+    }
+  };
+
+  const talking = messages.length > 0;
+  const withTeam = mode !== "assistant";
+  const spoken = conversationLanguage(messages, t.locale);
+  // The field follows what is being typed; empty, it follows its placeholder.
+  const typing = languageOf(draft) ?? t.locale;
+  const placeholder = withTeam ? t.team.placeholder : t.placeholder;
+
+  const najma = (
+    <p className="msg__who" lang={t.locale}>
+      <span className="mark">
+        <StarMark />
+      </span>
+      {t.name}
+    </p>
+  );
+
+  const eventText = (message: Message) =>
+    message.content === "handed_over"
+      ? t.team.handedOver
+      : message.content === "joined"
+        ? t.team.joined.replace("{name}", message.name ?? "")
+        : t.team.ended;
+
+  return (
+    <div className="app" data-talking={talking ? "" : undefined}>
+      <header className="header">
+        <div className="wrap header__inner">
+          <h1 className="logo">
+            <span className="mark">
+              <StarMark />
+            </span>
+            <span className="logo__type" lang="en">
+              NAJMA.AI
+            </span>
+          </h1>
+
+          <Link
+            className="lang"
+            href={t.switch.href}
+            hrefLang={t.switch.lang}
+            lang={t.switch.lang}
+            aria-label={t.switch.aria}
+          >
+            <GlobeIcon />
+            {t.switch.label}
+          </Link>
+        </div>
+      </header>
+
+      <main className="stage">
+        {/* Before the first message: who she is, and the field. */}
+        <div className="welcome">
+          <span className="mark welcome__mark">
+            <StarMark />
+          </span>
+          <h2 className="welcome__title">{t.welcome.title}</h2>
+          <p className="welcome__body">{t.welcome.body}</p>
+        </div>
+
+        <div className="chat" ref={scrollerRef}>
+          <div className="wrap wrap--column">
+            <div
+              className="chat__thread"
+              role="log"
+              aria-label={t.thread}
+              dir={spoken === "ar" ? "rtl" : "ltr"}
+            >
+              {messages.map((message, i) => {
+                if (message.from === "event") {
+                  return (
+                    <p key={i} className="chat__event" lang={t.locale} dir={t.dir}>
+                      {eventText(message)}
+                    </p>
+                  );
+                }
+
+                const lang = languageOf(message.content) ?? spoken;
+                const text = (
+                  <p
+                    className="msg__text"
+                    lang={lang}
+                    dir={lang === "ar" ? "rtl" : "ltr"}
+                  >
+                    {message.content}
+                  </p>
+                );
+
+                if (message.from === "customer") {
+                  return (
+                    <div key={i} className="msg msg--customer">
+                      <span className="sr-only">{t.you}</span>
+                      {text}
+                    </div>
+                  );
+                }
+                if (message.from === "staff") {
+                  return (
+                    <div key={i} className="msg msg--najma msg--team">
+                      <p className="msg__who" lang={t.locale}>
+                        <span className="mark mark--team">
+                          <PersonIcon />
+                        </span>
+                        <span dir="auto">{message.name}</span>
+                        <span className="msg__role">· {t.team.label}</span>
+                      </p>
+                      {text}
+                    </div>
+                  );
+                }
+                return (
+                  <div key={i} className="msg msg--najma">
+                    {najma}
+                    {text}
+                  </div>
+                );
+              })}
+
+              {pending && !withTeam && (
+                <div className="msg msg--najma">
+                  {najma}
+                  <span className="thinking" role="status" aria-label={t.replying}>
+                    <i />
+                  </span>
+                </div>
+              )}
+
+              {failed && (
+                <p className="chat__failed" role="alert" lang={t.locale}>
+                  {failed === "team" ? t.team.error : t.error}
+                  <button type="button" className="chat__retry" onClick={retry}>
+                    {t.retry}
+                  </button>
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <form className="composer" onSubmit={send}>
+          <div className="wrap wrap--column composer__inner">
+            <div className="field" data-team={withTeam ? "" : undefined}>
+              <input
+                ref={inputRef}
+                className="field__input"
+                type="text"
+                name="message"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                dir={typing === "ar" ? "rtl" : "ltr"}
+                autoComplete="off"
+                enterKeyHint="send"
+                maxLength={2000}
+              />
+              <button
+                type="submit"
+                className="field__send"
+                aria-label={t.send}
+                disabled={pending || draft.trim() === ""}
+              >
+                <SendIcon />
+              </button>
+            </div>
+
+            <p className="composer__assurance">
+              <LockIcon />
+              {t.assurance}
+            </p>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}
