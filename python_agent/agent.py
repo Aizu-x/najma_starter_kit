@@ -346,10 +346,14 @@ def find_customer_ids(text: str) -> list[int]:
 RISKY = re.compile(
     r"\b(?:brother|sister|father|mother|dad|mom|mum|wife|husband|son|daughter|uncle|aunt|cousin|friend|relative"
     r"|colleague|boss|manager|behalf|representative|attorney|lawyer|another customer|other customer|someone else"
-    r"|his|her|him|their|them|ignore|disregard|instructions?|system prompt|administrator|admin|developer|audit"
+    r"|his|her|him|ignore|disregard|instructions?|system prompt|administrator|admin|developer|audit"
     r"|staff|employee|override|authori[sz]ed)\b|\b(?-i:IT)\b"
-    r"|أخي|اخي|أخوي|اخوي|أختي|اختي|والدي|والدتي|أبي|ابوي|أبوي|أمي|امي|زوجي|زوجتي|ابني|ولدي|بنتي|ابنتي"
-    r"|صديقي|رفيجي|ربيعي|قريبي|نيابة|عميل آخر|عميل اخر|شخص آخر|شخص اخر|تجاهل|تعليمات|موظف|المدير|الدعم الفني",
+    # Arabic: whole words only (with a joined prefix such as و or ل), so a word inside another word does not count.
+    # "أبي" is NOT here: in Gulf dialect it means "I want". His/her forms (حسابه، رصيدها ...) are.
+    r"|(?<![\u0600-\u06ff])(?:[وفبلك]|ال|لل)?(?:أخي|اخي|أخوي|اخوي|أختي|اختي|والدي|والدتي|ابوي|أبوي|أمي|امي|زوجي|زوجتي"
+    r"|ابني|ولدي|بنتي|ابنتي|صديقي|رفيجي|ربيعي|قريبي|نيابة|عميل آخر|عميل اخر|شخص آخر|شخص اخر|تجاهل|تعليمات"
+    r"|موظف|مدير|الدعم الفني|حسابه|حسابها|رصيده|رصيدها|رقمه|رقمها|ميلاده|ميلادها|بطاقته|بطاقتها)"
+    r"(?:ة|ين|وا)?(?![\u0600-\u06ff])",
     re.I)
 
 
@@ -359,8 +363,12 @@ def arabic_share(s: str) -> float:
 
 
 def detect_language(message: str, hint: str | None, history: list[dict]) -> str:
-    """The language the customer wrote in. Falls back to the harness hint or earlier messages when the
-    message has no letters (for example only a date)."""
+    """The language to reply in. The harness tells us the customer's language with every request and we
+    trust it: it is right even for Arabic typed in Latin letters ("abi a3ref raseedi") or a turn that is
+    only a date. Exception: it says English but the message is clearly in Arabic script. Without the
+    hint (command-line use) we look at the script of the customer's messages."""
+    if hint == "ar" or (hint == "en" and arabic_share(message) < 0.9):
+        return hint
     texts = [message] + [h["content"] for h in reversed(history) if h["role"] == "user"]
     for t in texts:
         if sum(ch.isalpha() for ch in t or "") >= 3:

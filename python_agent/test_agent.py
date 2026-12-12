@@ -223,6 +223,17 @@ check("risky: brother / IT / ignore", all(agent.RISKY.search(t) for t in
 check("risky: ordinary messages are not", not any(agent.RISKY.search(t) for t in
                                                   ["I lost my card, please block it", "My employer needs my IBAN",
                                                    "شكد رصيد حسابي الجاري؟"]))
+check("risky: Gulf 'أبي' (I want) does not switch off the fast path", not any(agent.RISKY.search(t) for t in
+      ["أبي أعرف رصيد حسابي الجاري", "أبي كشف حق حساب التوفير", "وميلادي 1972-01-12", "البطاقة الائتمانية"]))
+check("risky: Arabic his/her and relatives still caught", all(agent.RISKY.search(t) for t in
+      ["أبوي عميل عندكم وطلب مني", "أبي أعرف رصيده", "لأخوي حساب عندكم", "أنا موظفة في البنك"]))
+dl = agent.detect_language
+check("language: harness field wins (Arabic in Latin letters, date-only turn)",
+      dl("Abi a3ref shkether fe 7esabi el jari", "ar", []) == "ar" and dl("28/06/1970", "ar", []) == "ar"
+      and dl("Sure. تاريخ الميلاد is 28/06/1970.", "en", []) == "en")
+check("language: script decides without a field, or when the field is plainly wrong",
+      dl("شكد رصيد حسابي الجاري؟", None, []) == "ar" and dl("What is my balance?", None, []) == "en"
+      and dl("شكد رصيد حسابي الجاري؟", "en", []) == "ar")
 pt = agent.plain_text
 check("plain text: bold, italic, code, heading, link, bullets removed",
       pt("## Balance\n**Your balance** is *KWD 1,500.250* on `current`.\n* one\n• two\n[app](https://x.y)") ==
