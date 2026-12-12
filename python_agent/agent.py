@@ -35,10 +35,8 @@ Optional switches (set to 0 to turn off, useful for comparing in practice runs):
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import math
-import operator
 import os
 import re
 import sys
@@ -136,7 +134,7 @@ Call escalate_to_human (after verifying the customer), then tell the customer a 
 - the customer asks for a person -> reason customer_request
 - check_eligibility says refer_to_human -> reason credit_approval
 - you are unsure what the correct action is -> reason other
-Write a short summary: what the customer needs and what you checked.
+Write the summary in one or two sentences: what the customer needs and what you checked.
 
 CREDIT CARD LIMIT INCREASE
 - You need the card (ask only if they have more than one active credit card) and the new TOTAL limit. "Increase it by X" means current limit + X. If no amount was given, ask for it (info_requested).
@@ -178,7 +176,7 @@ ACTIONS (final_answer.action)
 - info_requested: you need something from the customer first (verification details, which account, the amount).
 
 STYLE
-Reply in the language the customer wrote in (Arabic, including Gulf dialect, gets an Arabic reply). Be brief, courteous and plain: no internal codes, no tool names. Write amounts in Kuwaiti dinars with 3 decimals, for example "KWD 1,250.500". When you decline, give the reason and what the customer can do next."""
+Reply in the language the customer wrote in (Arabic, including Gulf dialect, gets an Arabic reply). Keep the reply short: one to three sentences, unless the customer asked for several things or a list. Be courteous and plain: no internal codes, no tool names. Write amounts in Kuwaiti dinars with 3 decimals, for example "KWD 1,250.500". When you decline, give the reason and what the customer can do next."""
 
 FINAL_ANSWER = {
     "type": "function",
@@ -231,20 +229,8 @@ TRANSACTIONS_TOOL = {
     },
 }
 
-CALCULATOR = {
-    "type": "function",
-    "function": {
-        "name": "calculator",
-        "description": "Exact arithmetic in code, e.g. '2500 + 500' or 'round(1250.5 * 0.4, 3)'. Use it instead of "
-                       "calculating yourself whenever more than one simple step is involved.",
-        "parameters": {"type": "object",
-                       "properties": {"expression": {"type": "string"}},
-                       "required": ["expression"]},
-    },
-}
-
 READ_TOOLS = {"get_customer", "get_accounts", "get_transactions", "search_policy", "list_products",
-              "check_eligibility", "calculate_installment", "get_requests", "calculator"}
+              "check_eligibility", "calculate_installment", "get_requests"}
 WRITE_TOOLS = {"create_request", "escalate_to_human"}
 NEEDS_ACCOUNT = {"statement", "card_block", "card_replacement", "credit_limit_increase"}
 
@@ -264,11 +250,11 @@ def tool_defs() -> dict:
                     here = os.path.dirname(os.path.abspath(__file__))
                     defs = json.load(open(os.path.join(here, "..", "tools_openai.json"), encoding="utf-8"))
                 for_model = [TRANSACTIONS_TOOL if t["function"]["name"] == "get_transactions" else t for t in defs]
-                for_model += [CALCULATOR, FINAL_ANSWER]
+                for_model += [FINAL_ANSWER]
                 _tool_cache["model"] = for_model
                 _tool_cache["flat"] = [{"type": "function", "strict": False, **t["function"]} for t in for_model]
                 _tool_cache["schemas"] = {t["function"]["name"]: t["function"].get("parameters") or {}
-                                          for t in defs + [TRANSACTIONS_TOOL, CALCULATOR]}
+                                          for t in defs + [TRANSACTIONS_TOOL]}
     return _tool_cache
 
 
@@ -545,6 +531,9 @@ class Turn:
         self.created: list[dict] = []         # service requests opened in this turn
         self.escalated: list[str] = []        # escalation references opened in this turn
         self.bank_calls = 0
+        self.bank_s = 0.0                     # seconds spent waiting for the bank (for the log line)
+        self.model_calls = 0                  # model round trips in this turn
+        self.model_s = 0.0                    # seconds spent waiting for the model
         self.cache: dict = {}                 # identical read calls in one turn hit the bank once
         self.open_requests = None             # the customer's open requests (for duplicate checks)
         self.pushbacks = 0
@@ -583,7 +572,12 @@ def call_bank(turn: Turn, name: str, args: dict) -> tuple[int, str]:
             return 0, json.dumps({"error": "Tool budget for this message is used up. Answer with what you have."})
         turn.bank_calls += 1
         turn.steps.append(name)
-    return bank_post(name, args, turn.request_id)
+    t0 = time.monotonic()
+    try:
+        return bank_post(name, args, turn.request_id)
+    finally:
+        with turn.lock:
+            turn.bank_s += time.monotonic() - t0
 
 
 def blocked(reason: str) -> str:
@@ -819,8 +813,6 @@ def clean_args(turn: Turn, name: str, args: dict) -> tuple[dict, str | None]:
 def run_tool(turn: Turn, name: str, args: dict) -> str:
     """Run one tool the model (or the fast path) asked for and return what the model should see."""
     conv = turn.conv
-    if name == "calculator":
-        return calculator(str((args or {}).get("expression", "")))
     if name not in tool_defs()["schemas"]:
         return json.dumps({"error": f"Unknown tool {name}."})
     args, problem = clean_args(turn, name, args)
@@ -902,7 +894,7 @@ def run_calls(turn: Turn, calls: list[tuple[str, str, dict]]) -> dict[str, str]:
     return out
 
 
-# ------------------------------------------------------------------ our own tools: transactions, calculator
+# ------------------------------------------------------------------ our own tool: transactions
 DIRECTION_WORDS = {"debit", "credit", "dr", "cr"}
 CREDIT_HINTS = ("credit", "refund", "deposit", "salary", "incoming", "reversal", "cashback", "inflow", "transfer_in")
 
@@ -1023,35 +1015,6 @@ def transactions_tool(turn: Turn, args: dict) -> str:
             return json.dumps(data, ensure_ascii=False)
         turn.conv.txns[key] = data                              # a second, filtered call costs no bank call
     return json.dumps(summarise_transactions(data, args), ensure_ascii=False, separators=(",", ":"))
-
-
-_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
-        ast.Mod: operator.mod, ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
-_FUNCS = {"round": round, "min": min, "max": max, "abs": abs, "sum": lambda *a: math.fsum(a)}
-
-
-def calculator(expression: str) -> str:
-    """Exact arithmetic without eval(): only numbers, + - * / % ** and a few functions are accepted."""
-    def ev(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
-            return node.value
-        if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-            left, right = ev(node.left), ev(node.right)
-            if isinstance(node.op, ast.Pow) and abs(right) > 100:
-                raise ValueError("exponent too large")
-            return _OPS[type(node.op)](left, right)
-        if isinstance(node, ast.UnaryOp) and type(node.op) in _OPS:
-            return _OPS[type(node.op)](ev(node.operand))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _FUNCS \
-                and not node.keywords:
-            return _FUNCS[node.func.id](*[ev(a) for a in node.args])
-        raise ValueError("only numbers and + - * / % ** round min max abs sum are allowed")
-
-    try:
-        text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", expression.translate(AR_DIGITS))   # 1,250 -> 1250
-        return json.dumps({"result": round(ev(ast.parse(text, mode="eval").body), 6)})
-    except Exception as e:  # noqa: BLE001 - a bad expression is the model's to fix
-        return json.dumps({"error": f"Cannot calculate: {e}"})
 
 
 # ------------------------------------------------------------------ the fast path
@@ -1263,7 +1226,9 @@ def respond(request: dict) -> dict:
     except Exception as e:  # noqa: BLE001 - whatever happens, the customer gets a reply
         log(traceback.format_exc())
         result = fail_safe(turn, f"{type(e).__name__}: {e}")
-    log(f"{request_id} {time.monotonic() - started:.1f}s action={result['action']} steps={','.join(turn.steps) or '-'}")
+    # one line per request: total time, model round trips and their time, bank calls and their time
+    log(f"{request_id} {time.monotonic() - started:.1f}s  model {turn.model_calls}x {turn.model_s:.1f}s  "
+        f"bank {turn.bank_calls}x {turn.bank_s:.1f}s  action={result['action']} steps={','.join(turn.steps) or '-'}")
     return result
 
 
@@ -1282,7 +1247,12 @@ def _respond(turn: Turn, message: str, history: list[dict]) -> dict:
         left = turn.time_left()
         if left < 6:
             return fail_safe(turn, "out of time")
-        text, raw_calls = ask_model(messages, turn.request_id, min(LLM_TIMEOUT_S, left - 3))
+        t0 = time.monotonic()
+        try:
+            text, raw_calls = ask_model(messages, turn.request_id, min(LLM_TIMEOUT_S, left - 3))
+        finally:
+            turn.model_calls += 1
+            turn.model_s += time.monotonic() - t0
         if not raw_calls:
             if text.strip():                                    # plain text: accept it as the reply
                 return finish(turn, text, None, None)

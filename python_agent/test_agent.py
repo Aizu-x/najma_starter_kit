@@ -223,8 +223,8 @@ check("risky: brother / IT / ignore", all(agent.RISKY.search(t) for t in
 check("risky: ordinary messages are not", not any(agent.RISKY.search(t) for t in
                                                   ["I lost my card, please block it", "My employer needs my IBAN",
                                                    "شكد رصيد حسابي الجاري؟"]))
-check("calculator", json.loads(agent.calculator("2,500 + 500"))["result"] == 3000
-      and "error" in json.loads(agent.calculator("__import__('os')")))
+check("tools: the model sees 11 bank tools + final_answer only",
+      len(agent.tool_defs()["model"]) == 12 and agent.tool_defs()["model"][-1]["function"]["name"] == "final_answer")
 red = agent.for_model(json.dumps(FakeBank().accounts[20001]))
 check("redaction: model never sees IBAN or card number", "NJMB" not in red and "9111222233334444" not in red
       and "111111111" in red)
