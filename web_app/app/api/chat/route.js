@@ -35,6 +35,7 @@ export async function POST(request) {
     language: body.language === "ar" ? "ar" : "en",
     message,
     history,
+    debug: true, // ask the agent to include the handover note it sends to a human, so the demo can show it
   };
 
   const started = Date.now();
@@ -60,6 +61,7 @@ export async function POST(request) {
       action: data.action || "answered",
       request_ref: data.request_ref || null,
       steps: Array.isArray(data.steps) ? data.steps : [],
+      handover: typeof data.handover === "string" ? data.handover : null,
       latency_ms: Date.now() - started,
     });
   } catch (err) {

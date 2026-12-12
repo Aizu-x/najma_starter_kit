@@ -87,6 +87,14 @@ function AgentMeta({ message }) {
           </ol>
         </details>
       ) : null}
+      {message.handover ? (
+        <details className="steps">
+          <summary>What the specialist receives</summary>
+          <pre className="handover" dir="auto">
+            {message.handover}
+          </pre>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -168,6 +176,7 @@ export default function Chat() {
             action: data.action,
             requestRef: data.request_ref,
             steps: data.steps || [],
+            handover: data.handover,
             latencyMs: data.latency_ms,
           },
         ]);

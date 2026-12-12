@@ -49,6 +49,8 @@ address, for example `AGENT_URL=http://127.0.0.1:9000`.
 - The reference number, when a request or escalation was opened.
 - How long the reply took.
 - "What the agent did": the bank tools it called, in plain words.
+- "What the specialist receives": when a case is passed to a human, the context note sent with it.
+  This is shown for demos only; a real customer would not see it.
 
 ## Be careful
 

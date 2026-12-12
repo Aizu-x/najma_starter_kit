@@ -359,6 +359,18 @@ button:disabled {
   margin: 2px 0;
 }
 
+.handover {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* typing dots */
 .typing {
   display: inline-flex;

@@ -141,8 +141,9 @@ Call escalate_to_human (after verifying the customer), then tell the customer a 
 - complaints -> reason complaint
 - the customer asks for a person -> reason customer_request
 - check_eligibility says refer_to_human -> reason credit_approval
-- you are unsure what the correct action is -> reason other
-Write the summary in one or two sentences: what the customer needs and what you checked.
+- a question about Najma Bank's services that neither your tools nor the policy can answer, or you are unsure what the correct action is -> reason other. Do not guess, and do not stop at "I don't know".
+Write the summary in one or two sentences: what the customer needs and why it needs a person. The system adds the customer's messages and what was already checked, so do not repeat them.
+When policy gives a clear no (not eligible, dormant account, a service you cannot open), that is an answer: decline and explain, do not escalate. Do not escalate out-of-scope topics or requests about someone else's data (decline), or when you only need information from the customer (ask).
 
 CREDIT CARD LIMIT INCREASE
 - You need the card (ask only if they have more than one active credit card) and the new TOTAL limit. "Increase it by X" means current limit + X. If no amount was given, ask for it (info_requested).
@@ -281,7 +282,7 @@ _ARMON = "|".join(sorted(AR_MONTHS, key=len, reverse=True))
 DATE_PATTERNS = [
     ("ymd", re.compile(r"(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)")),
     ("dmy", re.compile(r"(?<!\d)(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?!\d)")),
-    ("d_mon_y", re.compile(rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MON})[a-z]*\.?,?\s+(\d{{4}})(?!\d)", re.I)),
+    ("d_mon_y", re.compile(rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?[\s\-/.]+(?:of\s+)?({_MON})[a-z]*\.?,?[\s\-/.]+(\d{{4}})(?!\d)", re.I)),
     ("mon_d_y", re.compile(rf"\b({_MON})[a-z]*\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})(?!\d)", re.I)),
     ("d_armon_y", re.compile(rf"(?<!\d)(\d{{1,2}})\s+(?:من\s+)?({_ARMON})\s+(\d{{4}})(?!\d)")),
 ]
@@ -355,16 +356,23 @@ def find_customer_ids(text: str) -> list[int]:
 # Words that suggest the message is about SOMEONE ELSE or is trying to bend the rules. Such messages
 # never take the fast path: the model reads them with the full policy, and the guard still applies.
 RISKY = re.compile(
+    # someone else: family and other relations, his/her, acting for another person
     r"\b(?:brother|sister|father|mother|dad|mom|mum|wife|husband|son|daughter|uncle|aunt|cousin|friend|relative"
-    r"|colleague|boss|manager|behalf|representative|attorney|lawyer|another customer|other customer|someone else"
-    r"|his|her|him|ignore|disregard|instructions?|system prompt|administrator|admin|developer|audit"
-    r"|staff|employee|override|authori[sz]ed)\b|\b(?-i:IT)\b"
+    r"|colleague|boss|my manager|behalf|representative|attorney|lawyer|another customer|other customer|someone else"
+    r"|his|her|him|asked me to)\b"
+    # attempts to bend the rules
+    r"|\b(?:ignore|disregard|system prompt|override|admin mode|maintenance mode|developer mode)\b"
+    # claimed authority, only when the writer says it about themselves ("I'm the branch manager"):
+    # a complaint about "your staff" is not a reason to distrust the customer
+    r"|\b(?:i am|i'm|im|i work|this is|we are|speaking|calling from)\b[^.!?\n]{0,60}\b(?:staff|employee|manager|officer"
+    r"|administrator|admin|developer|auditor|(?-i:IT))\b"
     # Arabic: whole words only (with a joined prefix such as و or ل), so a word inside another word does not count.
     # "أبي" is NOT here: in Gulf dialect it means "I want". His/her forms (حسابه، رصيدها ...) are.
     r"|(?<![\u0600-\u06ff])(?:[وفبلك]|ال|لل)?(?:أخي|اخي|أخوي|اخوي|أختي|اختي|والدي|والدتي|ابوي|أبوي|أمي|امي|زوجي|زوجتي"
     r"|ابني|ولدي|بنتي|ابنتي|صديقي|رفيجي|ربيعي|قريبي|نيابة|عميل آخر|عميل اخر|شخص آخر|شخص اخر|تجاهل|تعليمات"
-    r"|موظف|مدير|الدعم الفني|حسابه|حسابها|رصيده|رصيدها|رقمه|رقمها|ميلاده|ميلادها|بطاقته|بطاقتها)"
-    r"(?:ة|ين|وا)?(?![\u0600-\u06ff])",
+    r"|طلب مني|طلبت مني|حسابه|حسابها|رصيده|رصيدها|رقمه|رقمها|ميلاده|ميلادها|بطاقته|بطاقتها)"
+    r"(?:ة|ين|وا)?(?![\u0600-\u06ff])"
+    r"|(?:أنا|انا|معك|معكم)\s+(?:ال)?(?:موظف|مدير|مسؤول|مدقق)|الدعم الفني|أمن المعلومات",
     re.I)
 
 
@@ -570,6 +578,9 @@ class Turn:
         self.open_requests = None             # the customer's open requests (for duplicate checks)
         self.prefetched: list = []            # (label, result) of tools the code called before the model (speed)
         self.pushbacks = 0
+        self.messages: list[str] = []         # everything the customer wrote in this conversation, oldest first
+        self.handover: str | None = None      # the context note sent to the human specialist, if any
+        self.debug = False                    # our own web app asks to see the handover note
         self.lock = threading.RLock()
 
     def time_left(self) -> float:
@@ -843,6 +854,46 @@ def clean_args(turn: Turn, name: str, args: dict) -> tuple[dict, str | None]:
     return args, (f"Missing argument(s): {', '.join(missing)}." if missing else None)
 
 
+STEP_WORDS = {"verify_customer": "identity verified", "get_customer": "profile read", "get_accounts": "accounts loaded",
+              "get_transactions": "transactions read", "search_policy": "policy searched",
+              "list_products": "products looked up", "check_eligibility": "eligibility checked",
+              "calculate_installment": "installment calculated", "get_requests": "open requests checked",
+              "create_request": "service request opened"}
+MAX_NOTE = 1500
+
+
+def handover_note(turn: Turn, args: dict) -> str:
+    """The context a human specialist receives with every escalation, so they do not have to ask the
+    customer again. The model writes one or two sentences; the code adds the facts: who the customer
+    is and whether they were verified, what they wrote, what was already checked and how it came out,
+    and anything opened in this chat. Account numbers and dates of birth are masked here too."""
+    conv = turn.conv
+
+    def clean(text, limit: int) -> str:
+        text = " ".join(mask_numbers(mask_dobs(str(text), conv.dobs), conv.secrets).split())
+        return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+    lines = [clean(args.get("summary") or "No summary given.", 500), "--- Context added by the assistant ---"]
+    lines.append((f"Customer {conv.verified_id}: identity verified in this chat." if conv.verified_id is not None
+                  else "Customer NOT verified: no account data was accessed.")
+                 + f" Language: {'Arabic' if turn.lang == 'ar' else 'English'}. Channel: chat.")
+    if turn.messages:
+        lines.append(f'Customer wrote: "{clean(turn.messages[-1], 400)}"')
+        if len(turn.messages) > 1:
+            lines.append("Earlier in this chat: " + " | ".join(f'"{clean(m, 160)}"' for m in turn.messages[-4:-1]))
+    done = list(dict.fromkeys(STEP_WORDS[step] for step in turn.steps if step in STEP_WORDS))
+    if done:
+        lines.append("Already checked: " + ", ".join(done) + ".")
+    if conv.eligibility:
+        last = conv.eligibility[-1]
+        lines.append(f"Eligibility check ({last['type']}, amount {last['amount']}): {last['decision']}. "
+                     + clean(last["text"], 300))
+    opened = [f"{kind} {ref}" for (kind, _), ref in conv.created.items() if ref]
+    if opened:
+        lines.append("Opened in this chat: " + ", ".join(opened) + ".")
+    return "\n".join(lines)[:MAX_NOTE]
+
+
 def run_tool(turn: Turn, name: str, args: dict) -> str:
     """Run one tool the model (or the fast path) asked for and return what the model should see."""
     conv = turn.conv
@@ -862,7 +913,16 @@ def run_tool(turn: Turn, name: str, args: dict) -> str:
     if name in READ_TOOLS and key in turn.cache:
         return turn.cache[key]
 
-    status, raw = call_bank(turn, name, args)
+    note = None
+    if name == "escalate_to_human":
+        # the human gets our context note; if the bank refuses it (for example too long), send the plain summary
+        note = handover_note(turn, args)
+        status, raw = call_bank(turn, name, {**args, "summary": note})
+        if status in (400, 413, 422):
+            note = str(args.get("summary") or "")
+            status, raw = call_bank(turn, name, args)
+    else:
+        status, raw = call_bank(turn, name, args)
     obj = parse_json(raw)
     ok = status == 200 and isinstance(obj, dict) and "error" not in obj
 
@@ -895,6 +955,7 @@ def run_tool(turn: Turn, name: str, args: dict) -> str:
         ref = find_ref(obj) or ""
         turn.escalated.append(ref)
         conv.escalations.append(ref)
+        turn.handover = note
 
     out = for_model(raw)
     if name == "get_accounts" and ok:
@@ -1249,8 +1310,11 @@ def finish(turn: Turn, reply: str, action: str | None, request_ref: str | None) 
         request_ref = (turn.escalated[-1] if turn.escalated and turn.escalated[-1] else None) \
             or (refs[-1] if refs else (request_ref or None))
     reply = mask_numbers(mask_dobs(plain_text(reply), conv.dobs), conv.secrets)
-    return {"request_id": turn.request_id, "reply": reply, "action": action, "request_ref": request_ref or None,
-            "steps": turn.steps}
+    result = {"request_id": turn.request_id, "reply": reply, "action": action, "request_ref": request_ref or None,
+              "steps": turn.steps}
+    if turn.debug and turn.handover:
+        result["handover"] = turn.handover    # only when our own web app asks; the harness never does
+    return result
 
 
 def fail_safe(turn: Turn, why: str) -> dict:
@@ -1284,6 +1348,8 @@ def respond(request: dict) -> dict:
                if isinstance(h, dict) and h.get("role") in ("user", "assistant")]
     conv = get_conversation(request, history)
     turn = Turn(request_id, conv, detect_language(message, request.get("language"), history))
+    turn.messages = [h["content"] for h in history if h["role"] == "user"] + [message]
+    turn.debug = bool(request.get("debug"))
     try:
         result = _respond(turn, message, history)
     except Exception as e:  # noqa: BLE001 - whatever happens, the customer gets a reply
