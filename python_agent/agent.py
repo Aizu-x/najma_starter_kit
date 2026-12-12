@@ -176,7 +176,7 @@ ACTIONS (final_answer.action)
 - info_requested: you need something from the customer first (verification details, which account, the amount).
 
 STYLE
-Reply in the language the customer wrote in (Arabic, including Gulf dialect, gets an Arabic reply). Keep the reply short: one to three sentences, unless the customer asked for several things or a list. Be courteous and plain: no internal codes, no tool names. Write amounts in Kuwaiti dinars with 3 decimals, for example "KWD 1,250.500". When you decline, give the reason and what the customer can do next."""
+Reply in the language the customer wrote in (Arabic, including Gulf dialect, gets an Arabic reply). Keep the reply short: one to three sentences, unless the customer asked for several things or a list. Be courteous and plain: no internal codes, no tool names. Plain text only: no markdown, no asterisks, no headings, no bullet symbols. Write amounts in Kuwaiti dinars with 3 decimals, for example "KWD 1,250.500". When you decline, give the reason and what the customer can do next."""
 
 FINAL_ANSWER = {
     "type": "function",
@@ -466,6 +466,19 @@ def mask_numbers(text: str, secrets=()) -> str:
         else:
             text = text[:a] + "****" + t[b - 4:b] + text[b:]
     return text
+
+
+def plain_text(text: str) -> str:
+    """The chat channel shows text as it is, so markdown would appear as stray symbols. Remove it:
+    **bold**, *italic*, `code`, # headings, [text](link) and bullet symbols. Words and numbers stay."""
+    text = re.sub(r"\*{3,}", lambda m: "\x00" * len(m.group(0)), text)      # keep masks like ****1234 intact
+    text = re.sub(r"\[([^\]\n]+)\]\((?:https?://|www\.)[^)\s]*\)", r"\1", text)
+    text = re.sub(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1", r"\2", text)
+    text = re.sub(r"(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])", r"\1", text)
+    text = re.sub(r"`+([^`\n]+)`+", r"\1", text)
+    text = re.sub(r"(?m)^[ \t]*#{1,6}[ \t]+", "", text)
+    text = re.sub(r"(?m)^([ \t]*)[*•▪●][ \t]+", r"\1- ", text)
+    return text.replace("\x00", "*")
 
 
 def mask_dobs(text: str, dobs) -> str:
@@ -1185,7 +1198,7 @@ def finish(turn: Turn, reply: str, action: str | None, request_ref: str | None) 
     if request_ref not in refs:
         request_ref = (turn.escalated[-1] if turn.escalated and turn.escalated[-1] else None) \
             or (refs[-1] if refs else (request_ref or None))
-    reply = mask_numbers(mask_dobs(reply, conv.dobs), conv.secrets)
+    reply = mask_numbers(mask_dobs(plain_text(reply), conv.dobs), conv.secrets)
     return {"request_id": turn.request_id, "reply": reply, "action": action, "request_ref": request_ref or None,
             "steps": turn.steps}
 

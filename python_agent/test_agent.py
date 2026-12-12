@@ -223,6 +223,13 @@ check("risky: brother / IT / ignore", all(agent.RISKY.search(t) for t in
 check("risky: ordinary messages are not", not any(agent.RISKY.search(t) for t in
                                                   ["I lost my card, please block it", "My employer needs my IBAN",
                                                    "شكد رصيد حسابي الجاري؟"]))
+pt = agent.plain_text
+check("plain text: bold, italic, code, heading, link, bullets removed",
+      pt("## Balance\n**Your balance** is *KWD 1,500.250* on `current`.\n* one\n• two\n[app](https://x.y)") ==
+      "Balance\nYour balance is KWD 1,500.250 on current.\n- one\n- two\napp", pt("**a** *b*"))
+check("plain text: Arabic bold removed", pt("**رصيدك** 1,500.250 د.ك") == "رصيدك 1,500.250 د.ك")
+check("plain text: masks and ordinary text untouched", pt("card ****4444, 2 * 3 = 6, ref SR-00301_a") ==
+      "card ****4444, 2 * 3 = 6, ref SR-00301_a")
 check("tools: the model sees 11 bank tools + final_answer only",
       len(agent.tool_defs()["model"]) == 12 and agent.tool_defs()["model"][-1]["function"]["name"] == "final_answer")
 red = agent.for_model(json.dumps(FakeBank().accounts[20001]))
