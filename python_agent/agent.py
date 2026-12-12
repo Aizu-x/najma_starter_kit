@@ -86,7 +86,19 @@ DEADLINE_S = 45.0                 # give up cleanly before the harness cuts us o
 LLM_TIMEOUT_S = 30.0
 BANK_TIMEOUT_S = 10.0
 MAX_BANK_CALLS_PER_TURN = 10      # a runaway loop cannot burn the tool budget
-MAX_FAILED_VERIFICATIONS = 3      # stop date-of-birth guessing
+MAX_FAILED_VERIFICATIONS = 3      # stop date-of-birth guessing within one conversation
+VERIFY_FAIL_LIMIT = 10            # ...and across ALL conversations: failed attempts per customer ID
+VERIFY_FAIL_WINDOW_S = 15 * 60    # ...within this many seconds, after which that ID is refused at once
+MAX_BODY_BYTES = 64 * 1024        # a request body larger than this is refused
+MAX_MESSAGE_CHARS = 4000          # longer messages (and history entries) are cut to this length
+MAX_HISTORY = 40                  # earlier turns kept from a request; older ones are dropped
+SOCKET_TIMEOUT_S = 15             # a client that stops sending (or reading) is dropped after this
+# The bank's 11 tools. Only these are offered to the model or run: a tool the bank adds later is ignored
+# until someone has looked at it and added it here (and to the guard, if it touches customer data).
+KNOWN_BANK_TOOLS = frozenset({
+    "get_customer", "verify_customer", "get_accounts", "get_transactions", "search_policy", "list_products",
+    "check_eligibility", "calculate_installment", "get_requests", "create_request", "escalate_to_human",
+})
 MAX_PUSHBACKS = 2                 # how often code may send a final answer back for correction
 FAST_VERIFY = os.environ.get("FAST_VERIFY", "1") != "0"
 PRELOAD_ACCOUNTS = os.environ.get("PRELOAD_ACCOUNTS", "1") != "0"
@@ -261,6 +273,10 @@ def tool_defs() -> dict:
                     log(f"could not load /tools ({type(e).__name__}), using tools_openai.json")
                     here = os.path.dirname(os.path.abspath(__file__))
                     defs = json.load(open(os.path.join(here, "..", "tools_openai.json"), encoding="utf-8"))
+                unknown = sorted(t["function"]["name"] for t in defs if t["function"]["name"] not in KNOWN_BANK_TOOLS)
+                if unknown:
+                    log(f"ignoring tools the agent does not know: {', '.join(unknown)}")
+                defs = [t for t in defs if t["function"]["name"] in KNOWN_BANK_TOOLS]
                 for_model = [TRANSACTIONS_TOOL if t["function"]["name"] == "get_transactions" else t for t in defs]
                 for_model += [FINAL_ANSWER]
                 _tool_cache["model"] = for_model
@@ -537,11 +553,41 @@ class Conversation:
         self.escalations: list[str] = []      # escalation references
         self.txns: dict = {}                  # fetched transactions per (account, start, end)
         self.turns_seen: set = set()
+        self.replies: dict[int, str] = {}     # turn number -> the reply this agent actually sent
         self.last_used = time.time()
 
 
 CONVERSATIONS: dict[str, Conversation] = {}
 _conv_lock = threading.Lock()
+
+# Failed verify_customer attempts per customer ID, across every conversation: a new conversation resets the
+# per-conversation limit, so without this a date of birth could be guessed without end.
+_verify_failures: dict[int, list[float]] = {}
+_fail_lock = threading.Lock()
+
+
+def recent_failures(customer_id) -> int:
+    """How many failed verifications this customer ID had in the last VERIFY_FAIL_WINDOW_S seconds."""
+    if customer_id is None:
+        return 0
+    cutoff = time.monotonic() - VERIFY_FAIL_WINDOW_S
+    with _fail_lock:
+        times = [t for t in _verify_failures.get(customer_id, []) if t > cutoff]
+        if times:
+            _verify_failures[customer_id] = times
+        else:
+            _verify_failures.pop(customer_id, None)
+        return len(times)
+
+
+def note_failure(customer_id) -> None:
+    if customer_id is None:
+        return
+    with _fail_lock:
+        _verify_failures.setdefault(customer_id, []).append(time.monotonic())
+        if len(_verify_failures) > 5000:   # keep memory small: forget the IDs with the oldest failures
+            for cid in sorted(_verify_failures, key=lambda c: _verify_failures[c][-1])[:1000]:
+                del _verify_failures[cid]
 
 
 def get_conversation(request: dict, history: list[dict]) -> Conversation:
@@ -737,9 +783,10 @@ def guard(turn: Turn, name: str, args: dict) -> str | None:
             if cid == conv.verified_id:
                 return json.dumps({"verified": True, "note": "Already verified in this conversation."})
             return OTHER_CUSTOMER                             # identity is locked to the first verified customer
-        if conv.failed >= MAX_FAILED_VERIFICATIONS:
-            return blocked("Too many failed verification attempts. Tell the customer to visit a branch with "
-                           "their ID (action declined).")
+        # Same words for both limits, and for IDs that do not exist: never confirm that a customer ID exists.
+        if conv.failed >= MAX_FAILED_VERIFICATIONS or recent_failures(cid) >= VERIFY_FAIL_LIMIT:
+            return blocked("Too many failed verification attempts. Tell the customer the details could not be "
+                           "verified and to visit a branch with their ID (action declined).")
         return None
 
     if name == "escalate_to_human":
@@ -935,6 +982,7 @@ def run_tool(turn: Turn, name: str, args: dict) -> str:
             conv.verified_id = args["customer_id"]
         elif status in (200, 404):
             conv.failed += 1
+            note_failure(args.get("customer_id"))
             # same words whether the ID or the date was wrong: never confirm that a customer ID exists
             return json.dumps({"verified": False, "note": "Details could not be verified."})
     elif name in ("get_accounts", "get_customer") and ok:
@@ -1344,9 +1392,23 @@ def respond(request: dict) -> dict:
     started = time.monotonic()
     request_id = str(request.get("request_id") or uuid.uuid4())
     message = str(request.get("message") or "")
-    history = [{"role": h["role"], "content": h.get("content") or ""} for h in request.get("history") or []
-               if isinstance(h, dict) and h.get("role") in ("user", "assistant")]
+    if len(message) > MAX_MESSAGE_CHARS:
+        log(f"{request_id} message cut from {len(message)} to {MAX_MESSAGE_CHARS} characters")
+        message = message[:MAX_MESSAGE_CHARS]
+    raw_history = request.get("history") if isinstance(request.get("history"), list) else []
+    history = [{"role": h["role"], "content": str(h.get("content") or "")[:MAX_MESSAGE_CHARS]}
+               for h in raw_history[-MAX_HISTORY:] if isinstance(h, dict) and h.get("role") in ("user", "assistant")]
     conv = get_conversation(request, history)
+    turn_no = request.get("turn") or len(history) // 2 + 1
+    # The caller's copy of earlier assistant turns could be invented to steer the model. Where this agent
+    # remembers what it really said, that is what the model sees. (After a restart nothing is remembered,
+    # and the caller's copy is used as before.)
+    said = sum(1 for h in raw_history[:-MAX_HISTORY] if isinstance(h, dict) and h.get("role") == "assistant")
+    for h in history:
+        if h["role"] == "assistant":
+            said += 1
+            if said in conv.replies:
+                h["content"] = conv.replies[said]
     turn = Turn(request_id, conv, detect_language(message, request.get("language"), history))
     turn.messages = [h["content"] for h in history if h["role"] == "user"] + [message]
     turn.debug = bool(request.get("debug"))
@@ -1355,6 +1417,8 @@ def respond(request: dict) -> dict:
     except Exception as e:  # noqa: BLE001 - whatever happens, the customer gets a reply
         log(traceback.format_exc())
         result = fail_safe(turn, f"{type(e).__name__}: {e}")
+    if isinstance(turn_no, int) and isinstance(result.get("reply"), str):
+        conv.replies[turn_no] = result["reply"]          # what the model will see as this turn next time
     # one line per request: total time, model round trips and their time, bank calls and their time
     log(f"{request_id} {time.monotonic() - started:.1f}s  model {turn.model_calls}x {turn.model_s:.1f}s  "
         f"bank {turn.bank_calls}x {turn.bank_s:.1f}s  action={result['action']} steps={','.join(turn.steps) or '-'}")
@@ -1435,6 +1499,8 @@ def serve(host: str, port: int) -> None:
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = SOCKET_TIMEOUT_S    # a client that stops sending or reading is dropped, freeing the thread
+
         def _send(self, code: int, body: dict) -> None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
@@ -1451,7 +1517,15 @@ def serve(host: str, port: int) -> None:
                 return self._send(404, {"error": "use POST /respond"})
             req = {}
             try:
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._send(400, {"error": "bad Content-Length"})
+            if length < 0 or length > MAX_BODY_BYTES:
+                return self._send(413, {"error": f"request body larger than {MAX_BODY_BYTES} bytes"})
+            try:
+                req = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(req, dict):
+                    return self._send(400, {"error": "the body must be a JSON object"})
                 self._send(200, respond(req))
             except Exception as e:  # never crash the server on one bad request
                 log(traceback.format_exc())
