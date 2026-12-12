@@ -353,14 +353,53 @@ s = Script([("check_eligibility", {"request_type": "credit_limit_increase", "amo
 r = run(bank, s, "Customer 20003, DOB 9 September 1990. Raise my card limit to KD 2,000.")
 check("I false approval sent back for correction", "expired" in r["reply"] and r["action"] == "declined", r["reply"])
 
-# J. final_answer together with another tool is not accepted
+# J. act and reply together: one model step when every action succeeded, the code adds the reference
+LOST = "Customer 20001, DOB 17/05/1980. I lost my credit card, block it."
+BLOCK = ("create_request", {"request_type": "card_block", "account_number": "333333333"})
 bank = FakeBank()
-s = Script([("create_request", {"request_type": "card_block", "account_number": "333333333"}),
-            ("final_answer", {"reply": "Blocked!", "action": "request_created"})],
-           lambda msgs: final("Your card ending 3333 is blocked."))
-r = run(bank, s, "Customer 20001, DOB 17/05/1980. I lost my credit card, block it.")
-check("J early final answer ignored, reference still given", len(s.seen) == 2 and r["action"] == "request_created"
-      and r["request_ref"] in r["reply"], str(r))
+s = Script([BLOCK, ("final_answer", {"reply": "Your card ending 3333 is blocked.", "action": "answered"})])
+r = run(bank, s, LOST)
+check("J action + reply in one step: sent, action fixed, reference added", len(s.seen) == 1
+      and r["action"] == "request_created" and r["request_ref"] and r["request_ref"] in r["reply"], str(r))
+bank = FakeBank()
+s = Script([("escalate_to_human", {"reason": "hardship", "summary": "lost job"}),
+            ("final_answer", {"reply": "A specialist will contact you.", "action": "escalated"})])
+r = run(bank, s, "Customer 20001, DOB 17/05/1980. I lost my job and can't pay my loan.")
+check("J escalation + reply in one step", len(s.seen) == 1 and r["action"] == "escalated" and "ESC-0042" in r["reply"])
+for label, reply in [("made-up reference SR-12345", "Blocked. Your reference is SR-12345."),
+                     ("made-up reference in digits", "Blocked. Reference number 48213."),
+                     ("placeholder", "Blocked. Reference: [reference]")]:
+    bank = FakeBank()
+    s = Script([BLOCK, ("final_answer", {"reply": reply, "action": "request_created"})],
+               final("Your card ending 3333 is blocked."))
+    r = run(bank, s, LOST)
+    check(f"J not sent at once: {label}", len(s.seen) == 2 and "12345" not in r["reply"] and "48213" not in r["reply"]
+          and "[" not in r["reply"] and r["request_ref"] in r["reply"], str(r))
+bank = FakeBank()
+s = Script([("create_request", {"request_type": "statement", "account_number": "222222222"}),
+            ("final_answer", {"reply": "Your statement is on its way.", "action": "request_created"})],
+           final("Your savings account is dormant; please reactivate it at a branch.", "declined"))
+r = run(bank, s, "Customer 20001, DOB 17/05/1980. Send me a statement for my savings account.")
+check("J blocked action: the early reply is NOT sent", len(s.seen) == 2 and "dormant" in r["reply"]
+      and r["action"] == "declined" and "create_request" not in bank.tools_called(), str(r))
+bank = FakeBank()
+s = Script([("get_requests", {}), ("final_answer", {"reply": "It is ready.", "action": "answered"})],
+           final("Your request SR-00077 is submitted."))
+r = run(bank, s, "Customer 20001, DOB 17/05/1980. Is my cheque book ready?")
+check("J lookup + reply in one step is still not sent", len(s.seen) == 2 and "SR-00077" in r["reply"], str(r))
+
+# J2. prefetch: a rate question gets list_products before the model, so one model step is enough
+bank, s = FakeBank(), Script(final("The consumer loan rate is 6.5% a year."))
+r = run(bank, s, "What is the interest rate on a consumer loan?")
+check("J2 product question: list_products fetched by code, one model step", bank.tools_called() == ["list_products"]
+      and r["steps"] == ["list_products"] and len(s.seen) == 1 and "CONSUMER_LOAN" in s.system(), str(r["steps"]))
+bank, s = FakeBank(), Script(final("Your request SR-00077 is submitted."))
+r = run(bank, s, "Customer 20001, DOB 17/05/1980. What is the status of my cheque book request?")
+check("J2 status question: get_requests fetched by code after verification",
+      bank.tools_called() == ["verify_customer", "get_accounts", "get_requests"] and "SR-00077" in s.system())
+bank, s = FakeBank(), Script(final("Please send your customer ID and date of birth.", "info_requested"))
+r = run(bank, s, "What is the status of my request?")
+check("J2 status question, not verified: nothing fetched", bank.calls == [] and "SR-00077" not in s.system())
 
 # K. transactions: both pages fetched, totals computed in code, second call free
 bank = FakeBank()
@@ -425,7 +464,7 @@ bank = FakeBank()
 r = run(bank, Script(RuntimeError("model down")), "Customer 20001, DOB 17/05/1980. What's my balance?")
 check("O model failure -> honest reply, handed to a human", r["action"] == "escalated" and r["request_ref"] == "ESC-0042"
       and r["reply"], str(r))
-r = run(FakeBank(), Script(RuntimeError("model down")), "What is the loan rate?")
+r = run(FakeBank(), Script(RuntimeError("model down")), "Can I open an account online?")
 check("O model failure, unverified -> apology only", r["action"] == "declined" and r["steps"] == [] and r["reply"])
 
 print(f"\n{PASSED} passed, {FAILED} failed" + ("" if scoring else "  (scoring.py not found: judges' scoring skipped)"))
