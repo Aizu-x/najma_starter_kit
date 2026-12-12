@@ -1,5 +1,6 @@
 import { AgentError, askAgent, type Turn } from "@/lib/agent";
 import { openCase, openCaseOf } from "@/lib/handover";
+import { allowMessage, tooMany, visitorOf } from "@/lib/limits";
 import { customerLanguage } from "@/lib/language";
 import type { Locale } from "@/content/types";
 
@@ -57,6 +58,10 @@ const failure = (status: number, error: string) => Response.json({ error }, { st
 export async function POST(request: Request) {
   const input = await readRequest(request);
   if (!input) return failure(400, "Not a conversation.");
+
+  // An open chat on the internet: limit how fast one visitor (and everyone together) can spend model credit.
+  const wait = allowMessage(visitorOf(request));
+  if (wait !== null) return tooMany(wait);
 
   // While the team has the chat, the customer's messages go to them, not to the assistant.
   const open = openCaseOf(input.conversationId);

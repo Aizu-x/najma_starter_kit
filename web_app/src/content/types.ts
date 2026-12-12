@@ -23,6 +23,8 @@ export interface Dictionary {
   send: string;
   /** Shown under a message that went unanswered, with the way to resend it. */
   error: string;
+  /** Shown instead of the error when the visitor has sent too many messages too quickly. */
+  slowDown: string;
   retry: string;
   assurance: string;
   /** Things a customer might ask first, offered under the field before the first message. */

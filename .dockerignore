@@ -1,0 +1,16 @@
+# Only what the image needs. Never secrets, never local data.
+.git
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/.next
+**/.data
+**/__pycache__
+**/*.pyc
+web_app/web.log
+web_app/.web.pid
+web_app/.web-build.log
+eval_data
+*.docx
+run_*.json

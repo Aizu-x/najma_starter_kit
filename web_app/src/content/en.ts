@@ -28,6 +28,7 @@ export const en: Dictionary = {
   placeholder: "Ask Najma",
   send: "Send",
   error: "Najma couldn't answer just now.",
+  slowDown: "You're sending messages quickly. Please wait a moment, then try again.",
   retry: "Try again",
   assurance: "Najma never asks for your PIN, password or one-time codes.",
   suggestions: [

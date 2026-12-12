@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 
 import { caseOfConversation, customerSays, openCaseOf } from "@/lib/handover";
+import { allowMessage, tooMany, visitorOf } from "@/lib/limits";
 
 /**
  * The customer's side of a chat that is with the team.
@@ -46,6 +47,9 @@ export async function POST(request: Request, { params }: Context) {
 
   const c = openCaseOf(id);
   if (!c) return Response.json({ error: "This chat is no longer with our team." }, { status: 409 });
+
+  const wait = allowMessage(visitorOf(request));
+  if (wait !== null) return tooMany(wait);
 
   customerSays(c, text);
   return Response.json({ status: c.status });

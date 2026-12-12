@@ -125,6 +125,7 @@ export function Chat({ t }: { t: Dictionary }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState<"assistant" | "team" | null>(null);
+  const [throttled, setThrottled] = useState(false);
   const [mode, setMode] = useState<Mode>("assistant");
   const [staffName, setStaffName] = useState<string | null>(null);
   const [atFoot, setAtFoot] = useState(true);
@@ -173,6 +174,7 @@ export function Chat({ t }: { t: Dictionary }) {
         await toAssistant([...history.slice(0, -1), { ...last, toAssistant: true }]);
         return;
       }
+      setThrottled(response.status === 429);
       if (!response.ok) throw new Error(`Team message failed (${response.status})`);
     } catch {
       setFailed("team");
@@ -207,6 +209,7 @@ export function Chat({ t }: { t: Dictionary }) {
         await toTeam([...history.slice(0, -1), { ...last, toAssistant: false }], last.content);
         return;
       }
+      setThrottled(response.status === 429);
       if (!response.ok) throw new Error(`Chat request failed (${response.status})`);
 
       const { reply, action, reference, handover } = (await response.json()) as {
@@ -558,7 +561,7 @@ export function Chat({ t }: { t: Dictionary }) {
 
               {failed && (
                 <p className="chat__failed" role="alert" lang={t.locale}>
-                  {failed === "team" ? t.team.error : t.error}
+                  {throttled ? t.slowDown : failed === "team" ? t.team.error : t.error}
                   <button type="button" className="chat__retry" onClick={retry}>
                     {t.retry}
                   </button>
