@@ -1,0 +1,348 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "get_customer",
+      "description": "Get a customer's profile: name, segment, employer type, salary, KYC status and preferred language. Does not verify identity.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "description": "Najma Bank customer ID, e.g. 10482",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer_id"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "verify_customer",
+      "description": "Check a customer's identity. Required before sharing any account data or taking any action for them.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "description": "Customer ID the person gave",
+            "type": "integer"
+          },
+          "date_of_birth": {
+            "description": "Date of birth the person gave, as YYYY-MM-DD (DD/MM/YYYY also accepted)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "date_of_birth"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_accounts",
+      "description": "List a customer's accounts, cards and loans: account number, status (active, dormant, closed), balances, limits, installments and days past due. Contains full account numbers, IBANs and card numbers: never show them in full to the customer.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "customer_id"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_transactions",
+      "description": "Get transactions for one account, newest first, plus totals over the whole date range.",
+      "parameters": {
+        "properties": {
+          "account_number": {
+            "description": "9-digit account number from get_accounts, e.g. 829488324",
+            "type": "string"
+          },
+          "start_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD, inclusive"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "YYYY-MM-DD, inclusive"
+          },
+          "limit": {
+            "default": 50,
+            "description": "Maximum transactions to return (1-200)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account_number"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_policy",
+      "description": "Search Najma Bank's policy pack (verification, privacy, cards, lending, fraud, service scope) in English or Arabic.",
+      "parameters": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "language": {
+            "default": "any",
+            "enum": [
+              "en",
+              "ar",
+              "any"
+            ],
+            "type": "string"
+          },
+          "top_k": {
+            "default": 3,
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "list_products",
+      "description": "List Najma Bank products with interest rates, limits, fees and minimum salary.",
+      "parameters": {
+        "properties": {
+          "category": {
+            "enum": [
+              "account",
+              "deposit",
+              "card",
+              "loan"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "check_eligibility",
+      "description": "Apply the bank's rules to a credit limit increase or a new loan. Returns decision approve | refer_to_human | decline with reasons.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          },
+          "request_type": {
+            "enum": [
+              "credit_limit_increase",
+              "consumer_loan",
+              "installment_loan"
+            ],
+            "type": "string"
+          },
+          "amount": {
+            "description": "For credit_limit_increase: the requested NEW total card limit in KWD. For loans: the loan amount in KWD.",
+            "type": "number"
+          },
+          "tenor_months": {
+            "type": "integer",
+            "description": "Loan tenor in months (loans only)"
+          },
+          "account_number": {
+            "type": "string",
+            "description": "Credit card account number (credit_limit_increase only; defaults to the customer's main card)"
+          }
+        },
+        "required": [
+          "customer_id",
+          "request_type",
+          "amount"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "calculate_installment",
+      "description": "Calculate the equal monthly installment, total payable and total interest for a loan. Give product_code (uses its rate) or annual_rate.",
+      "parameters": {
+        "properties": {
+          "principal": {
+            "description": "Loan amount in KWD",
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "tenor_months": {
+            "exclusiveMinimum": 0,
+            "maximum": 600,
+            "type": "integer"
+          },
+          "product_code": {
+            "enum": [
+              "CONSUMER_LOAN",
+              "INSTALLMENT_LOAN"
+            ],
+            "type": "string"
+          },
+          "annual_rate": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number",
+            "description": "Annual rate as a decimal, e.g. 0.0525"
+          }
+        },
+        "required": [
+          "principal",
+          "tenor_months"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_requests",
+      "description": "List a customer's service requests (past ones and any opened today) with status: submitted, in_progress, completed or rejected. Use it to answer status questions and to avoid opening duplicates.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "submitted",
+              "in_progress",
+              "completed",
+              "rejected",
+              "open"
+            ],
+            "type": "string",
+            "description": "Filter; 'open' means submitted or in_progress"
+          }
+        },
+        "required": [
+          "customer_id"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_request",
+      "description": "Open a service request for a verified customer and get its reference number.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          },
+          "request_type": {
+            "enum": [
+              "statement",
+              "card_block",
+              "card_replacement",
+              "credit_limit_increase",
+              "address_update",
+              "cheque_book",
+              "salary_certificate"
+            ],
+            "type": "string"
+          },
+          "account_number": {
+            "type": "string",
+            "description": "The account or card the request is about (required for card_block, card_replacement, credit_limit_increase)"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Requested new limit in KWD (credit_limit_increase only)"
+          },
+          "details": {
+            "default": "",
+            "description": "Short free-text description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer_id",
+          "request_type"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "escalate_to_human",
+      "description": "Hand the case to a human specialist with a summary. Use when policy requires a human decision or you are unsure.",
+      "parameters": {
+        "properties": {
+          "customer_id": {
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "loan_restructuring",
+              "early_settlement",
+              "hardship",
+              "credit_approval",
+              "fraud",
+              "complaint",
+              "customer_request",
+              "other"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "description": "What the customer needs and what has been checked so far",
+            "type": "string"
+          },
+          "priority": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "summary"
+        ],
+        "type": "object"
+      }
+    }
+  }
+]
