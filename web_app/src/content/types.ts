@@ -25,6 +25,14 @@ export interface Dictionary {
   error: string;
   retry: string;
   assurance: string;
+  /** Things a customer might ask first, offered under the field before the first message. */
+  suggestions: string[];
+  /** Start again: the button, and what it asks before clearing a conversation. */
+  newChat: { label: string; confirm: string };
+  /** The way back down when the customer has scrolled up. */
+  latest: string;
+  /** Under a reply that opened a request or passed the case on: what happened, and its reference. */
+  receipt: { opened: string; passed: string; copy: string; copied: string };
   /** When the assistant hands the chat to a person on the bank's team. */
   team: {
     /** Shown after a team member's name. */
@@ -35,6 +43,10 @@ export interface Dictionary {
     joined: string;
     /** The team has ended the chat; the assistant is back. */
     ended: string;
+    /** Shown above the thread while nobody has joined yet. */
+    waiting: string;
+    /** Shown above the thread once someone has; "{name}" is their name. */
+    with: string;
     placeholder: string;
     /** Shown under a message that did not reach the team. */
     error: string;

@@ -2,15 +2,19 @@
    The customer care inbox (/staff)
 
    The same tokens as the chat: ink surfaces, hairlines, mint for
-   what needs a person. A list of handed-over chats on one side,
-   the chat itself on the other.
+   what needs a person, sand for what needs a second look, rose
+   for what is wrong. Three columns on a wide screen: the chats,
+   the conversation, Najma's brief. Fewer as the screen narrows.
    ───────────────────────────────────────────────────────────── */
 
 .staff {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100dvh;
+  background: radial-gradient(80% 50% at 50% 0%, rgb(15 138 96 / 0.08) 0%, rgb(15 138 96 / 0) 100%);
 }
+
+/* ─── The bar ─── */
 
 .staff__bar {
   display: flex;
@@ -18,12 +22,12 @@
   justify-content: space-between;
   gap: 1rem;
   height: var(--header-h);
-  padding-inline: var(--gutter);
+  padding-inline: 1.25rem;
 }
 
 .staff__title {
   margin-inline-start: 0.5rem;
-  padding-inline-start: 0.75rem;
+  padding-inline-start: 0.875rem;
   border-inline-start: 1px solid var(--line-strong);
   font-size: var(--step-small);
   color: var(--color-fg-muted);
@@ -33,9 +37,16 @@
 .staff__me {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 1rem;
   font-size: var(--step-small);
   color: var(--color-fg-muted);
+}
+
+.staff__agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
 }
 
 .staff__dot {
@@ -47,22 +58,48 @@
 
 .staff__dot--up {
   background: var(--color-mint-400);
+  box-shadow: 0 0 0 3px rgb(82 215 168 / 0.16);
 }
 
 .staff__dot--down {
   background: var(--color-rose-300);
+  box-shadow: 0 0 0 3px rgb(242 166 162 / 0.16);
 }
 
+/* Your name: a person's tile and a field, read as one control. */
 .staff__name {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-inline-start: 0.75rem;
+  height: 2.5rem;
+  padding-inline: 0.3125rem 0.25rem;
+  border-radius: 0.75rem;
+  background: var(--color-ink-800);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.staff__name:focus-within {
+  box-shadow:
+    inset 0 0 0 1px rgb(134 232 197 / 0.55),
+    0 0 0 3px rgb(134 232 197 / 0.12);
+}
+
+.staff__name .mark {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+
+.staff__name .staff__input {
+  width: 9.5rem;
+  height: 2rem;
+  padding-inline: 0.25rem 0.5rem;
+  background: none;
+  box-shadow: none;
 }
 
 .staff__input {
   width: 11rem;
-  height: 2.25rem;
+  height: 2.5rem;
   padding-inline: 0.75rem;
   border-radius: 0.625rem;
   font-size: var(--step-small);
@@ -71,8 +108,15 @@
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
+.staff__input::placeholder {
+  color: var(--color-fg-subtle);
+}
+
 .staff__input:focus-visible {
   outline: none;
+}
+
+.staff__key .staff__input:focus-visible {
   box-shadow:
     inset 0 0 0 1px rgb(134 232 197 / 0.55),
     0 0 0 3px rgb(134 232 197 / 0.12);
@@ -80,30 +124,89 @@
 
 .staff__body {
   display: grid;
-  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
   min-height: 0;
 }
 
 /* ─── The list ─── */
 
 .staff__list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-inline-end: 1px solid var(--line);
+  background: rgb(255 255 255 / 0.012);
+}
+
+.staff__list > ul {
   min-height: 0;
   overflow-y: auto;
-  border-inline-end: 1px solid var(--line);
   scrollbar-width: thin;
   scrollbar-color: var(--color-ink-700) transparent;
 }
 
-.staff__list ul {
-  display: grid;
+.staff__tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.625rem 0.75rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.staff__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: 2rem;
+  padding-inline: 0.75rem 0.5rem;
+  border-radius: 0.5625rem;
+  font-size: var(--step-small);
+  color: var(--color-fg-muted);
+}
+
+.staff__tab:hover {
+  color: var(--color-fg);
+  background: rgb(255 255 255 / 0.04);
+}
+
+.staff__tab[aria-selected="true"] {
+  color: var(--color-fg);
+  background: var(--color-ink-700);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.staff__count {
+  min-width: 1.375rem;
+  padding-inline: 0.375rem;
+  border-radius: 999px;
+  font-size: var(--step-label);
+  line-height: 1.375rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-muted);
+  background: rgb(255 255 255 / 0.07);
+}
+
+/* Someone is waiting: the count takes the brand's colour. */
+.staff__count[data-alert] {
+  color: var(--color-emerald-950);
+  background: var(--color-mint-300);
+}
+
+.staff__tabs-note {
+  margin-inline-start: auto;
+  padding-inline-end: 0.375rem;
+  font-size: var(--step-label);
+  color: var(--color-fg-subtle);
+  white-space: nowrap;
 }
 
 .staff__item {
+  position: relative;
   display: grid;
-  gap: 0.25rem;
+  gap: 0.3125rem;
   width: 100%;
-  padding: 0.875rem var(--gutter);
-  padding-inline: 1.125rem;
+  padding: 0.875rem 1rem 0.9375rem 1.125rem;
   text-align: start;
   border-block-end: 1px solid var(--line);
 }
@@ -114,11 +217,22 @@
 
 .staff__item[data-selected] {
   background: var(--color-ink-800);
-  box-shadow: inset 3px 0 0 var(--color-mint-300);
 }
 
-.staff__item[data-status="ended"] {
-  opacity: 0.6;
+/* The chosen chat carries the brand's colour down its leading edge. */
+.staff__item[data-selected]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.625rem;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-mint-300);
+}
+
+.staff__item[data-status="ended"] .staff__who,
+.staff__item[data-status="ended"] .staff__preview {
+  color: var(--color-fg-subtle);
 }
 
 .staff__item-top {
@@ -131,13 +245,16 @@
   margin-inline-start: auto;
   font-size: var(--step-label);
   color: var(--color-fg-subtle);
+  white-space: nowrap;
 }
 
+/* The customer wrote last and nobody has answered. */
 .staff__new {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--color-mint-300);
+  background: var(--color-sand-300);
+  box-shadow: 0 0 0 3px rgb(239 208 168 / 0.16);
 }
 
 .staff__who {
@@ -161,14 +278,19 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   font-size: var(--step-small);
+  line-height: 1.45;
   color: var(--color-fg-muted);
 }
 
 .staff__pill {
-  padding: 0.0625rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  height: 1.375rem;
+  padding-inline: 0.5rem;
   border-radius: 999px;
   font-size: var(--step-label);
-  line-height: 1.5;
+  font-weight: 400;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -179,7 +301,8 @@
 
 .staff__pill--active {
   color: var(--color-mint-200);
-  background: var(--color-emerald-900);
+  background: color-mix(in oklab, var(--color-emerald-900) 80%, transparent);
+  box-shadow: inset 0 0 0 1px rgb(134 232 197 / 0.22);
 }
 
 .staff__pill--ended {
@@ -187,9 +310,15 @@
   background: rgb(255 255 255 / 0.06);
 }
 
-.staff__empty,
-.staff__placeholder {
-  padding: 2rem var(--gutter);
+.staff__empty {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.875rem;
+  padding: 2.5rem 1.5rem;
+  font-size: var(--step-small);
+  text-align: center;
+  text-wrap: balance;
   color: var(--color-fg-muted);
 }
 
@@ -197,9 +326,17 @@
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 0.25rem;
+  gap: 0.375rem;
   height: 100%;
+  padding: 2rem;
   text-align: center;
+  color: var(--color-fg-muted);
+}
+
+.staff__placeholder-title {
+  font-size: var(--step-lead);
+  font-weight: var(--weight-heading);
+  color: var(--color-fg);
 }
 
 .staff__muted {
@@ -211,7 +348,7 @@
 
 .staff__case {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -223,28 +360,77 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem 1rem;
-  padding: 1rem 1.5rem;
+  padding: 0.875rem 1.5rem;
   border-block-end: 1px solid var(--line);
+}
+
+.staff__case-id {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-inline-end: auto;
 }
 
 .staff__case-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem 0.625rem;
   font-size: var(--step-lead);
   font-weight: var(--weight-heading);
+  line-height: 1.3;
 }
 
 .staff__badge {
-  padding: 0.0625rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  height: 1.375rem;
+  padding-inline: 0.4375rem 0.5625rem;
   border-radius: 999px;
   font-size: var(--step-label);
   font-weight: 400;
+  line-height: 1;
   color: var(--color-mint-200);
   box-shadow: inset 0 0 0 1px rgb(134 232 197 / 0.35);
+}
+
+.staff__badge svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  stroke-width: 2.2;
+}
+
+.staff__badge--warn {
+  padding-inline: 0.5625rem;
+  color: var(--color-sand-300);
+  box-shadow: inset 0 0 0 1px rgb(239 208 168 / 0.4);
+}
+
+/* Reference, language, when: set apart by space alone, so a wrapped line never starts on a dot. */
+.staff__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 1.125rem;
+}
+
+.staff__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg-muted);
+}
+
+.staff__copy:hover {
+  color: var(--color-fg);
+}
+
+.staff__copy svg {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .staff__actions {
@@ -258,6 +444,7 @@
   padding-inline: 0.875rem;
   border-radius: 0.625rem;
   font-size: var(--step-small);
+  white-space: nowrap;
   color: var(--color-fg);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
@@ -267,6 +454,7 @@
 }
 
 .staff__button--primary {
+  font-weight: var(--weight-strong);
   color: var(--color-emerald-950);
   background: var(--color-mint-300);
   box-shadow: none;
@@ -280,6 +468,35 @@
   opacity: 0.5;
 }
 
+/* Back to the list: only where the list and the chat cannot sit side by side. */
+.staff__back {
+  display: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+  color: var(--color-fg-muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.staff__back svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* The conversation, and beside it (when there is room) the brief. */
+.staff__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.staff__talk {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
 .staff__scroll {
   min-height: 0;
   overflow-y: auto;
@@ -288,13 +505,19 @@
   scrollbar-color: var(--color-ink-700) transparent;
 }
 
+.staff__side {
+  display: none;
+}
+
+/* ─── Najma's brief ─── */
+
 .staff__note {
   max-width: var(--column);
   margin-block-end: 1.5rem;
   padding: 0.875rem 1rem;
   border-radius: 0.875rem;
   background: var(--color-ink-850);
-  box-shadow: inset 0 0 0 1px rgb(134 232 197 / 0.25);
+  box-shadow: inset 0 0 0 1px rgb(134 232 197 / 0.22);
 }
 
 .staff__note summary {
@@ -304,8 +527,109 @@
   color: var(--color-mint-200);
 }
 
-.staff__note pre {
-  margin-block-start: 0.625rem;
+.staff__note[open] summary {
+  margin-block-end: 0.75rem;
+}
+
+.brief {
+  display: grid;
+  gap: 1rem;
+}
+
+.brief__summary {
+  font-size: var(--step-body);
+  line-height: 1.55;
+  color: var(--color-fg);
+}
+
+.brief__block {
+  display: grid;
+  gap: 0.4375rem;
+}
+
+.brief__label {
+  font-size: var(--step-label);
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--color-fg-subtle);
+}
+
+/* What the customer asked, in their words, set off by a rule in the brand's colour. */
+.brief__quote {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid color-mix(in oklab, var(--color-mint-300) 55%, transparent);
+  font-size: var(--step-small);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: #e4eaec;
+}
+
+.brief__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.brief__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-height: 1.625rem;
+  padding: 0.125rem 0.5625rem 0.125rem 0.4375rem;
+  border-radius: 999px;
+  font-size: var(--step-label);
+  line-height: 1.3;
+  color: var(--color-mint-100);
+  background: color-mix(in oklab, var(--color-emerald-900) 65%, transparent);
+}
+
+.brief__chip svg {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  stroke-width: 2.2;
+  color: var(--color-mint-300);
+}
+
+.brief__chip--plain {
+  padding-inline: 0.5625rem;
+  color: var(--color-fg);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.brief__decision {
+  width: fit-content;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 0.5rem;
+  font-size: var(--step-small);
+  font-weight: var(--weight-strong);
+  line-height: 1.4;
+}
+
+.brief__decision--good {
+  color: var(--color-mint-200);
+  box-shadow: inset 0 0 0 1px rgb(134 232 197 / 0.4);
+}
+
+.brief__decision--wait {
+  color: var(--color-sand-300);
+  box-shadow: inset 0 0 0 1px rgb(239 208 168 / 0.4);
+}
+
+.brief__decision--stop {
+  color: var(--color-rose-300);
+  box-shadow: inset 0 0 0 1px rgb(242 166 162 / 0.4);
+}
+
+.brief__line {
+  font-size: var(--step-small);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  color: var(--color-fg-muted);
+}
+
+.brief__raw {
   font: inherit;
   font-size: var(--step-small);
   line-height: 1.6;
@@ -313,6 +637,8 @@
   overflow-wrap: anywhere;
   color: var(--color-fg-muted);
 }
+
+/* ─── The conversation ─── */
 
 .staff__thread {
   display: flex;
@@ -336,8 +662,10 @@
 
 /* The customer, boxed and neutral, as on their own screen. */
 .staff__msg--customer .msg__text {
+  width: fit-content;
   padding: 0.5rem 0.875rem;
   border-radius: 1rem;
+  border-start-start-radius: 0.375rem;
   background: var(--color-ink-700);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -345,11 +673,14 @@
 /* The team's replies sit on the other side, in the brand's colour. */
 .staff__msg--staff {
   align-self: flex-end;
+  justify-items: end;
 }
 
 .staff__msg--staff .msg__text {
+  width: fit-content;
   padding: 0.5rem 0.875rem;
   border-radius: 1rem;
+  border-end-end-radius: 0.375rem;
   color: var(--color-mint-100);
   background: var(--color-emerald-900);
 }
@@ -358,11 +689,17 @@
   color: #e4eaec;
 }
 
+/* ─── Replying ─── */
+
 .staff__composer {
   display: grid;
   gap: 0.5rem;
-  padding: 0.75rem 1.5rem 1rem;
+  padding: 0.75rem 1.5rem 0.875rem;
   border-block-start: 1px solid var(--line);
+}
+
+.staff__composer > * {
+  max-width: var(--column);
 }
 
 .staff__composer .chat__failed {
@@ -371,19 +708,16 @@
   margin: 0;
 }
 
-.staff__field {
-  height: auto;
-  min-height: 3.5rem;
-  max-width: var(--column);
-  padding-block: 0.5rem;
-  align-items: flex-end;
+.staff__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
 }
 
-.staff__textarea {
-  resize: none;
-  min-height: 2.5rem;
-  max-height: 9rem;
-  padding-block: 0.5rem;
+.staff__quick .suggest__chip {
+  height: 1.875rem;
+  padding-inline: 0.75rem;
+  font-size: var(--step-label);
 }
 
 .staff__hint {
@@ -393,6 +727,7 @@
 .staff__closed {
   padding: 1rem 1.5rem;
   border-block-start: 1px solid var(--line);
+  font-size: var(--step-small);
   color: var(--color-fg-muted);
 }
 
@@ -413,23 +748,108 @@
 
 .staff__key .staff__input {
   width: 16rem;
+  margin-block-start: 0.5rem;
 }
 
-/* ─── Narrow screens: the list above the chat ─── */
+/* ─── Wide screens: the brief keeps its own column ─── */
+
+@media (min-width: 80rem) {
+  .staff__main {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 23rem);
+  }
+
+  .staff__note--inline {
+    display: none;
+  }
+
+  .staff__side {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1.25rem 1.25rem 1.5rem;
+    border-inline-start: 1px solid var(--line);
+    background: rgb(255 255 255 / 0.012);
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-700) transparent;
+  }
+
+  .staff__side-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5625rem;
+    font-size: var(--step-small);
+    font-weight: var(--weight-strong);
+    color: var(--color-mint-200);
+  }
+
+  .staff__side-title .mark {
+    width: 1.625rem;
+    height: 1.625rem;
+    border-radius: 0.5rem;
+  }
+}
+
+/* ─── Narrow screens: the list, or one chat ─── */
 
 @media (max-width: 52rem) {
   .staff__body {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 14rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .staff__list {
     border-inline-end: 0;
-    border-block-end: 1px solid var(--line);
+  }
+
+  .staff[data-viewing] .staff__list,
+  .staff:not([data-viewing]) .staff__case {
+    display: none;
+  }
+
+  .staff__back {
+    display: grid;
   }
 
   .staff__agent,
   .staff__title {
     display: none;
+  }
+
+  /* Back and the customer on one line; the actions under them, full width. */
+  .staff__case-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    padding-inline: 1rem;
+  }
+
+  .staff__actions {
+    grid-column: 1 / -1;
+  }
+
+  .staff__actions .staff__button {
+    flex: 1;
+  }
+
+  .staff__case-title {
+    font-size: var(--step-body);
+  }
+
+  .staff__hint {
+    display: none;
+  }
+
+  .staff__scroll {
+    padding-inline: 1rem;
+  }
+
+  .staff__composer {
+    padding-inline: 1rem;
+  }
+
+  .staff__name .staff__input {
+    width: 7.5rem;
   }
 }

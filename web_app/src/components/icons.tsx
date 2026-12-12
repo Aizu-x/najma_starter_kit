@@ -72,6 +72,38 @@ export const PersonIcon = (props: IconProps) => (
   </Line>
 );
 
+export const PlusIcon = (props: IconProps) => (
+  <Line {...props}>
+    <path d="M12 5.5v13M5.5 12h13" />
+  </Line>
+);
+
+export const CopyIcon = (props: IconProps) => (
+  <Line {...props}>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+    <path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5" />
+  </Line>
+);
+
+export const CheckIcon = (props: IconProps) => (
+  <Line {...props}>
+    <path d="m5.5 12.5 4.25 4.25L18.5 8" />
+  </Line>
+);
+
+export const ArrowDownIcon = (props: IconProps) => (
+  <Line {...props}>
+    <path d="M12 6v11M7.5 12.5 12 17l4.5-4.5" />
+  </Line>
+);
+
+/** Points back: left on a left-to-right page. Mirror it for right-to-left. */
+export const BackIcon = (props: IconProps) => (
+  <Line {...props}>
+    <path d="M14.5 6.5 9 12l5.5 5.5" />
+  </Line>
+);
+
 export const SendIcon = (props: IconProps) => (
   <Line {...props}>
     <path d="M12 18V7M7.5 11.5 12 7l4.5 4.5" />

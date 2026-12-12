@@ -1,8 +1,38 @@
 /* ─────────────────────────────────────────────────────────────
    Motion
 
-   One thing moves: the line that shows a reply is on its way.
+   Little moves, and nothing loops except what says "wait": the
+   line while a reply is on its way, and the dots while someone
+   from the team is. A new message settles into place once.
    ───────────────────────────────────────────────────────────── */
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.375rem, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes waiting {
+  0%,
+  70%,
+  100% {
+    opacity: 0.3;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+.chat__thread > *,
+.teambar,
+.jump {
+  animation: arrive 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
 @keyframes thinking {
   from {
@@ -13,11 +43,22 @@
   }
 }
 
-/* Reduced motion: the line holds still. */
+/* Reduced motion: nothing moves; the line and the dots hold still. */
 @media (prefers-reduced-motion: reduce) {
   .thinking i {
     width: 100%;
     animation: none;
     opacity: 0.6;
+  }
+
+  .chat__thread > *,
+  .teambar,
+  .jump {
+    animation: none;
+  }
+
+  .teambar__wait i {
+    animation: none;
+    opacity: 0.7;
   }
 }

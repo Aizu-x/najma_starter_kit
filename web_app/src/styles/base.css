@@ -15,6 +15,11 @@
   padding-inline: var(--gutter);
 }
 
+/* Anything that can be pressed says so under the pointer. */
+button:not(:disabled) {
+  cursor: pointer;
+}
+
 /* The conversation and the field keep to a reading measure. */
 .wrap--column {
   --container: var(--column);
