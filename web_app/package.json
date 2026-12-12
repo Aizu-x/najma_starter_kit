@@ -1,0 +1,19 @@
+{
+  "name": "najma-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chat window for the Najma Bank agent. Talks to the agent's POST /respond; changes nothing in the agent.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  }
+}
