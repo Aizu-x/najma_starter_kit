@@ -42,3 +42,8 @@ next-env.d.ts
 
 # handed-over chats kept by the web app (customer conversations: never commit)
 /.data/
+
+# written by deploy_jupyter.sh
+web.log
+.web.pid
+.web-build.log

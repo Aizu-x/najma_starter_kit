@@ -48,7 +48,16 @@ npm run start
 
 Needs Node.js 20.9 or newer (`node -v`).
 
-**In the hosted Jupyter workspace** open:
+**In the hosted Jupyter workspace, in one command** (checks Node.js and the agent, installs, builds,
+starts in the background and prints the addresses):
+
+```bash
+bash ~/najma_starter_kit/web_app/deploy_jupyter.sh           # deploy, or redeploy after a git pull
+bash ~/najma_starter_kit/web_app/deploy_jupyter.sh status    # is it up, and where
+bash ~/najma_starter_kit/web_app/deploy_jupyter.sh stop
+```
+
+Or by hand, as above; then open:
 
 ```text
 https://34-18-235-244.sslip.io/user/<your-user>/proxy/absolute/3000        the customer chat
